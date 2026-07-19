@@ -4,7 +4,7 @@ set -Eeuo pipefail
 
 IMAGE="docker-demo-app:1.0.0"
 CONTAINER="docker-demo-app"
-HOST_PORT="${HOST_PORT:-8080}"
+HOST_PORT="${HOST_PORT:-8181}"
 CONTAINER_PORT="8080"
 ARCHIVE="docker-demo-app-1.0.0.tar"
 MAX_WAIT_SECONDS=40
