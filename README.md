@@ -1,96 +1,199 @@
 # Docker Demo App
 
-A simple Python HTTP server running inside a Docker container. This project is intended as a demonstration application for the **Embedded Linux OTA Platform**.
+A lightweight Python HTTP server packaged as a Docker container.
 
-The application provides:
+This project serves as the first application for the **Embedded Linux OTA Platform**. It demonstrates how to:
 
-* A web page at `/`
-* A health check endpoint at `/health`
-* Docker `HEALTHCHECK` support
-* Configurable application name and version through environment variables
+- Build a Docker image for x86_64 development
+- Build an ARM64 Docker image for Raspberry Pi
+- Export the image as a Docker archive (`.tar`)
+- Deploy and run the image on an embedded Linux device
 
 ---
 
 ## Project Structure
 
-```text
+```
 docker-demo-app/
 ├── app.py
 ├── Dockerfile
-└── README.md
+├── Makefile
+├── README.md
+└── test_demo_app.sh
 ```
 
 ---
 
-## HTTP Endpoints
+## Requirements
 
-### Home Page
+### Development Host
 
-```
-GET /
-```
+- Ubuntu 24.04 (or newer)
+- Docker Engine
+- Docker Buildx
+- Make
 
-Example:
+### Raspberry Pi
 
-```
-http://localhost:8080/
-```
-
-Displays a simple HTML page showing the application name and version.
+- Raspberry Pi OS (64-bit)
+- Docker Engine
 
 ---
 
-### Health Check
+# Build
 
-```
-GET /health
-```
-
-Example:
-
-```
-http://localhost:8080/health
-```
-
-Response:
-
-```json
-{
-    "status": "ok",
-    "app": "OTA Platform Demo",
-    "version": "1.0.0",
-    "time": "2026-07-19T12:00:00Z"
-}
-```
-
----
-
-## Build Docker Image
+## Build x86_64 Docker Image
 
 ```bash
-docker build -t docker-demo-app:1.0.0 .
+make build
 ```
 
-Verify:
+This creates the image
 
-```bash
-docker image ls
+```
+docker-demo-app:1.0.0
 ```
 
 ---
 
-## Run Container
+## Build ARM64 Docker Image
+
+```bash
+make arm64
+```
+
+This creates
+
+```
+docker-demo-app:1.0.0-arm64
+```
+
+---
+
+## Build ARM64 Docker Image Archive
+
+```bash
+make arm64-image
+```
+
+This performs:
+
+1. Build ARM64 image
+2. Export image to a Docker archive
+
+Generated file:
+
+```
+docker-demo-app-1.0.0-arm64.tar
+```
+
+This archive can be copied directly to a Raspberry Pi or distributed through an OTA system.
+
+---
+
+# Local Testing (x86_64)
+
+Run the automated test:
+
+```bash
+make test
+```
+
+or
+
+```bash
+./test_demo_app.sh
+```
+
+The script will
+
+- Build image
+- Start container
+- Verify HTTP endpoint
+- Verify health endpoint
+- Remove the container after testing
+
+---
+
+## Manual Test
+
+Start container
 
 ```bash
 docker run -d \
     --name docker-demo-app \
-    -p 8080:8080 \
-    -e APP_NAME="OTA Platform Demo" \
-    -e APP_VERSION="1.0.0" \
+    -p 8181:8080 \
     docker-demo-app:1.0.0
 ```
 
-Check the container:
+Open
+
+```
+http://localhost:8181
+```
+
+Health endpoint
+
+```
+http://localhost:8181/health
+```
+
+Or
+
+```bash
+curl http://localhost:8181/health
+```
+
+---
+
+# Raspberry Pi Deployment
+
+Copy the image archive to Raspberry Pi.
+
+Example
+
+```bash
+scp docker-demo-app-1.0.0-arm64.tar \
+    pi@<raspberry-ip>:~
+```
+
+Login
+
+```bash
+ssh pi@<raspberry-ip>
+```
+
+Import the Docker image
+
+```bash
+docker load \
+    -i docker-demo-app-1.0.0-arm64.tar
+```
+
+Verify
+
+```bash
+docker images
+```
+
+Expected image
+
+```
+docker-demo-app:1.0.0-arm64
+```
+
+---
+
+## Run on Raspberry Pi
+
+```bash
+docker run -d \
+    --name docker-demo-app \
+    -p 8181:8080 \
+    docker-demo-app:1.0.0-arm64
+```
+
+Verify
 
 ```bash
 docker ps
@@ -98,18 +201,30 @@ docker ps
 
 ---
 
-## Test
+## Test on Raspberry Pi
 
-Home page:
+Local test
 
 ```bash
-curl http://localhost:8080/
+curl http://localhost:8181
 ```
 
-Health endpoint:
+Health endpoint
 
 ```bash
-curl http://localhost:8080/health
+curl http://localhost:8181/health
+```
+
+From another computer
+
+```
+http://<raspberry-ip>:8181
+```
+
+Example
+
+```
+http://192.168.1.100:8181
 ```
 
 ---
@@ -120,7 +235,7 @@ curl http://localhost:8080/health
 docker logs docker-demo-app
 ```
 
-Follow logs:
+Follow logs
 
 ```bash
 docker logs -f docker-demo-app
@@ -128,106 +243,66 @@ docker logs -f docker-demo-app
 
 ---
 
-## Check Container Health
-
-```bash
-docker inspect docker-demo-app \
-    --format='{{.State.Health.Status}}'
-```
-
-Expected output:
-
-```
-healthy
-```
-
----
-
-## Stop and Remove
-
-Stop the container:
+## Stop Container
 
 ```bash
 docker stop docker-demo-app
 ```
 
-Remove the container:
+Remove container
 
 ```bash
 docker rm docker-demo-app
 ```
 
-Remove the image:
+Remove image
 
 ```bash
-docker image rm docker-demo-app:1.0.0
+docker image rm docker-demo-app:1.0.0-arm64
 ```
 
 ---
 
-## Export Docker Image
+# Makefile Targets
 
-Generate a Docker image archive for deployment:
-
-```bash
-docker save \
-    -o docker-demo-app-1.0.0.tar \
-    docker-demo-app:1.0.0
-```
-
----
-
-## Import Docker Image
-
-On another machine or an embedded device:
-
-```bash
-docker load \
-    -i docker-demo-app-1.0.0.tar
-```
-
-Verify:
-
-```bash
-docker image ls
-```
+| Target | Description |
+|---------|-------------|
+| `make build` | Build x86_64 image |
+| `make arm64` | Build ARM64 image |
+| `make arm64-image` | Build ARM64 image and export `.tar` |
+| `make test` | Run automated local test |
+| `make clean` | Remove images, containers and exported archives |
 
 ---
 
-## Deployment on Embedded Linux OTA Platform
+# OTA Workflow
 
-This project is designed to work with the **embedded_linux_ota_platform** project.
-
-Typical deployment flow:
-
-```text
-GitHub
-    │
-    ├── Dockerfile
-    ├── app.py
-    │
-    ▼
-docker build
-    │
-docker save
-    │
-docker-demo-app-1.0.0.tar
-    │
-Yocto Recipe
-    │
-RootFS
-    │
-Embedded Device
-    │
-docker load
-    │
-docker run
+```
+Source Code
+      │
+      ▼
+ make arm64-image
+      │
+      ▼
+docker-demo-app-1.0.0-arm64.tar
+      │
+      ▼
+ Copy to Raspberry Pi
+      │
+      ▼
+ docker load
+      │
+      ▼
+ docker run
+      │
+      ▼
+ Application Running
 ```
 
-In future versions, the Docker image can be distributed independently through the OTA application update mechanism without rebuilding the entire RootFS.
+This workflow will later be integrated into the Embedded Linux OTA Platform, where the OTA Agent downloads the Docker image archive, loads it into Docker, and starts the updated application automatically.
 
 ---
 
-## License
+# License
 
-MIT
+MIT License
